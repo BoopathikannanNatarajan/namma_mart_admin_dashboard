@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // USERS COLLECTION
+    match /users/{userId} {
+      // A user can read & update their own profile
+      allow read, update: if request.auth != null && request.auth.uid == userId;
+
+      // Admins can read all user profiles
+      allow read, update: if request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+
+      // Only admins can create/delete users manually
+      allow create, delete: if request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+    }
+
+    // PRODUCTS COLLECTION
+    match /products/{productId} {
+      // Anyone (customer, vendor, delivery, admin) can read products
+      allow read: if true;
+
+      // Vendors can create, update, delete only their own products
+      allow create, update, delete: if request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "vendor" &&
+        request.resource.data.vendorId == request.auth.uid;
+
+      // Admin can manage all products
+      allow create, update, delete: if request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+    }
+
+    // ORDERS COLLECTION
+    match /orders/{orderId} {
+      // Customers can create orders for themselves
+      allow create: if request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "customer" &&
+        request.resource.data.customerId == request.auth.uid;
+
+      // Customers can read & update only their own orders
+      allow read, update: if request.auth != null &&
+        resource.data.customerId == request.auth.uid;
+
+      // Vendors can read & update orders linked to them
+      allow read, update: if request.auth != null &&
+        resource.data.vendorId == request.auth.uid &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "vendor";
+
+      // Delivery agents can read & update orders assigned to them
+      allow read, update: if request.auth != null &&
+        resource.data.deliveryId == request.auth.uid &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "delivery";
+
+      // Admin can read & update all orders
+      allow read, update, delete: if request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+    }
+  }
+}
